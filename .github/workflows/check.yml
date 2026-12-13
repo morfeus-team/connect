@@ -1,0 +1,68 @@
+# Проверка скриптов подключения: синтаксис и сухой прогон (ключ и запись в ~/.ssh/config без сети).
+name: check
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Синтаксис
+        run: bash -n connect.sh
+      - name: Сухой прогон (дважды — повторный запуск не дублирует запись)
+        env:
+          MORFEUS_CONNECT_DRYRUN: "1"
+        run: |
+          bash connect.sh test-dev test-login
+          bash connect.sh test-dev test-login
+          test -f ~/.ssh/id_ed25519_dev_vibe.pub
+          [ "$(grep -c '>>> dev-vibe >>>' ~/.ssh/config)" = 1 ]
+          ssh -G dev-vibe | grep -qx 'user dev-test-dev'
+          ssh -G dev-vibe | grep -qx 'hostname 134.122.61.217'
+      - name: Неверные аргументы — отказ
+        run: |
+          if bash connect.sh 'Bad Name' x; then exit 1; fi
+
+  windows:
+    runs-on: windows-latest
+    strategy:
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Сухой прогон как у сотрудника (scriptblock из текста скрипта), дважды
+        env:
+          MORFEUS_CONNECT_DRYRUN: "1"
+        run: |
+          $src = Get-Content -Raw -Encoding UTF8 connect.ps1
+          # ssh-keygen без пароля для теста: ключ создаём заранее, скрипт его переиспользует
+          New-Item -ItemType Directory -Force (Join-Path $env:USERPROFILE ".ssh") | Out-Null
+          cmd /c "ssh-keygen -q -t ed25519 -N """" -f ""%USERPROFILE%\.ssh\id_ed25519_dev_vibe"""
+          & ([scriptblock]::Create($src)) test-dev test-login
+          & ([scriptblock]::Create($src)) test-dev test-login
+          $conf = Get-Content -Raw (Join-Path $env:USERPROFILE ".ssh\config")
+          if (([regex]::Matches($conf, ">>> dev-vibe >>>")).Count -ne 1) { throw "запись задвоилась" }
+          $g = & ssh -G dev-vibe
+          if (-not ($g -contains "user dev-test-dev")) { throw "user: $($g -join ' | ')" }
+          if (-not ($g -contains "hostname 134.122.61.217")) { throw "hostname" }
+          $bytes = [IO.File]::ReadAllBytes((Join-Path $env:USERPROFILE ".ssh\config"))
+          if ($bytes[0] -eq 0xEF) { throw "в config попал BOM" }
+      - name: Неверные аргументы — отказ
+        run: |
+          $src = Get-Content -Raw -Encoding UTF8 connect.ps1
+          $failed = $false
+          try { & ([scriptblock]::Create($src)) 'Bad Name' x } catch { $failed = $true }
+          if (-not $failed) { throw "не отказал" }
