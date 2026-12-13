@@ -103,7 +103,7 @@ set +e
 ssh -t dev-vibe dev-vibe-init | while IFS= read -r line; do
   line="${line%$'\r'}"
   printf '%s\n' "$line"
-  if [ -z "$opened" ] && [[ "$line" =~ ([A-Z0-9]{4}-[A-Z0-9]{4}) ]]; then
+  if [ -z "$opened" ] && [[ "$line" =~ code:[[:space:]]*([A-Z0-9]{4}-[A-Z0-9]{4}) ]]; then
     code="${BASH_REMATCH[1]}"
     printf '%s' "$code" | copy && echo ">>> Код $code скопирован. Открываю страницу GitHub: вставьте код и подтвердите (аккаунт $LOGIN)."
     browse "https://github.com/login/device" || echo ">>> Откройте https://github.com/login/device и введите код $code."

@@ -125,7 +125,7 @@ $script:opened = $false
 & ssh -t dev-vibe dev-vibe-init | ForEach-Object {
     $line = "$_".TrimEnd("`r")
     Write-Host $line
-    if (-not $script:opened -and $line -match '([A-Z0-9]{4}-[A-Z0-9]{4})') {
+    if (-not $script:opened -and $line -match 'code:\s*([A-Z0-9]{4}-[A-Z0-9]{4})') {
         $code = $Matches[1]
         Set-Clipboard -Value $code
         Write-Host ">>> Код $code скопирован. Открываю страницу GitHub: вставьте код и подтвердите (аккаунт $Login)."
